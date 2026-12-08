@@ -4,11 +4,21 @@ import numpy as np
 import random
 import json
 
-def save_wav(name, data):
-    wavfile.write(name, 44100, data.flatten().astype(np.float32))
+DEFAULT_RATE = 44100
 
-def save_wav_dont_flatten(name, data):
-    wavfile.write(name, 44100, data.astype(np.float32))
+def common_rate(rates):
+    # All source files of one prepared set must share one sample rate; the
+    # prepared files are written at that rate instead of an assumed 44100.
+    rates = set(int(r) for r in rates)
+    if len(rates) != 1:
+        raise ValueError("Source WAV files have different sample rates: %s" % sorted(rates))
+    return rates.pop()
+
+def save_wav(name, data, rate=DEFAULT_RATE):
+    wavfile.write(name, rate, data.flatten().astype(np.float32))
+
+def save_wav_dont_flatten(name, data, rate=DEFAULT_RATE):
+    wavfile.write(name, rate, data.astype(np.float32))
 
 def normalize(data):
     data_max = max(data)
@@ -133,6 +143,7 @@ def nonConditionedWavParse(args):
     if (len(args.snapshot) == 4):
         test_in_rate, test_in_data = wavfile.read(args.snapshot[2])
         test_out_rate, test_out_data = wavfile.read(args.snapshot[3])
+        rates = [in_rate, out_rate, test_in_rate, test_out_rate]
         in_test = test_in_data.astype(np.float32).flatten()
         out_test = test_out_data.astype(np.float32).flatten()
 
@@ -140,6 +151,7 @@ def nonConditionedWavParse(args):
             in_test = normalize(in_test).reshape(len(test_in_data),1)
             out_test = normalize(out_test).reshape(len(test_out_data),1)
     else:
+        rates = [in_rate, out_rate]
         # It is NOT advisable to use the same data set for testing and validation
         # This gives a strong bias in evaluating the effectiveness of the training
         print("\n!!WARNING!!\nThe test set and validation set are the same!")
@@ -147,14 +159,15 @@ def nonConditionedWavParse(args):
         in_test = in_val
         out_test = out_val
 
-    save_wav(args.path + "/train/" + args.name + "-input.wav", in_train)
-    save_wav(args.path + "/train/" + args.name + "-target.wav", out_train)
+    rate = common_rate(rates)
+    save_wav(args.path + "/train/" + args.name + "-input.wav", in_train, rate)
+    save_wav(args.path + "/train/" + args.name + "-target.wav", out_train, rate)
 
-    save_wav(args.path + "/test/" + args.name + "-input.wav", in_test)
-    save_wav(args.path + "/test/" + args.name + "-target.wav", out_test)
+    save_wav(args.path + "/test/" + args.name + "-input.wav", in_test, rate)
+    save_wav(args.path + "/test/" + args.name + "-target.wav", out_test, rate)
 
-    save_wav(args.path + "/val/" + args.name + "-input.wav", in_val)
-    save_wav(args.path + "/val/" + args.name + "-target.wav", out_val)
+    save_wav(args.path + "/val/" + args.name + "-input.wav", in_val, rate)
+    save_wav(args.path + "/val/" + args.name + "-target.wav", out_val, rate)
 
 
 def conditionedWavParse(args):
@@ -198,6 +211,7 @@ def conditionedWavParse(args):
     all_target_train = np.empty((1, 0), dtype=np.float32) # 1 channels of all (out audio)
     all_target_val = np.empty((1, 0), dtype=np.float32) # 1 channels of all (out audio)
     all_target_test = np.empty((1, 0), dtype=np.float32) # 1 channels of all (out audio)
+    rates = []
 
 
     for ds in data["Data Sets"]:
@@ -205,6 +219,7 @@ def conditionedWavParse(args):
         # Load and Preprocess Data
         in_rate, in_data = wavfile.read(ds["TrainingClean"])
         out_rate, out_data = wavfile.read(ds["TrainingTarget"])
+        rates += [in_rate, out_rate]
         
         clean_data = in_data.astype(np.float32).flatten()
         target_data = out_data.astype(np.float32).flatten()
@@ -229,6 +244,7 @@ def conditionedWavParse(args):
         if (seprateTestSet):
             test_in_rate, test_in_data = wavfile.read(ds["TestClean"])
             test_out_rate, test_out_data = wavfile.read(ds["TestTarget"])
+            rates += [test_in_rate, test_out_rate]
             in_test = test_in_data.astype(np.float32).flatten()
             out_test = test_out_data.astype(np.float32).flatten()
 
@@ -266,13 +282,14 @@ def conditionedWavParse(args):
         all_target_test = np.append(all_target_test, out_test)
 
     # Save the wav files 
-    save_wav_dont_flatten(args.path + "/train/" + args.name + "-input.wav", all_clean_train.T)
-    save_wav_dont_flatten(args.path + "/val/" + args.name + "-input.wav", all_clean_val.T)
-    save_wav_dont_flatten(args.path + "/test/" + args.name + "-input.wav", all_clean_test.T)
+    rate = common_rate(rates)
+    save_wav_dont_flatten(args.path + "/train/" + args.name + "-input.wav", all_clean_train.T, rate)
+    save_wav_dont_flatten(args.path + "/val/" + args.name + "-input.wav", all_clean_val.T, rate)
+    save_wav_dont_flatten(args.path + "/test/" + args.name + "-input.wav", all_clean_test.T, rate)
 
-    save_wav(args.path + "/train/" + args.name + "-target.wav", all_target_train)
-    save_wav(args.path + "/val/" + args.name + "-target.wav", all_target_val)
-    save_wav(args.path + "/test/" + args.name + "-target.wav", all_target_test)
+    save_wav(args.path + "/train/" + args.name + "-target.wav", all_target_train, rate)
+    save_wav(args.path + "/val/" + args.name + "-target.wav", all_target_val, rate)
+    save_wav(args.path + "/test/" + args.name + "-target.wav", all_target_test, rate)
 
 
 

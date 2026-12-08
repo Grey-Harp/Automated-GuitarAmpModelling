@@ -95,3 +95,19 @@ differences, real legacy Adam updates, C/C identity, and paired recovery.
     python -B -m unittest discover -s tests -p test_gain_balance.py -v
 
 CPU equivalence does not certify CUDA equivalence, speed or sound quality.
+
+## Sample rate of prepared files
+
+`prep_wav.py` previously wrote every prepared WAV with a hardcoded 44100 Hz
+header. It now writes the common rate of its source files and raises
+`ValueError` when sources of one prepared set differ in rate. For 44100 Hz
+sources the output is byte-identical to the previous revision (checked by
+the test against `057fb12`). Nothing is resampled: the network, loss, split
+and the 22050-sample training frame are unchanged and stay counted in
+samples, so at 48 kHz the frame is about 0.46 s. The pre-emphasis filter
+coefficients are fixed per sample and are not rescaled for the rate.
+
+The containing project's streaming preparation for parameterized sets lives
+outside this repository and is not changed by this revision.
+
+    python -B -m unittest discover -s tests -p test_prep_wav_rate.py -v
